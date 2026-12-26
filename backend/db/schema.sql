@@ -1,7 +1,7 @@
--- Neura schema (curriculum is kept separate from student state)
-
 CREATE TABLE users (
-  id            SERIAL PRIMARY KEY,
+  id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  is_verified   BOOLEAN NOT NULL DEFAULT false,
+  google_sub    VARCHAR(64) UNIQUE,
   name          VARCHAR(100) NOT NULL,
   email         VARCHAR(255) NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
@@ -61,7 +61,7 @@ CREATE TABLE question_concept (
 
 CREATE TABLE attempt (
   id                 SERIAL PRIMARY KEY,
-  user_id            INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  user_id            UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   question_id        INT NOT NULL REFERENCES question(id),
   is_correct         BOOLEAN NOT NULL,
   hints_used         SMALLINT NOT NULL DEFAULT 0,
@@ -70,7 +70,7 @@ CREATE TABLE attempt (
 );
 
 CREATE TABLE mastery_state (
-  user_id           INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  user_id           UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   concept_id        INT NOT NULL REFERENCES concept(id) ON DELETE CASCADE,
   p_mastery         NUMERIC(5,4) NOT NULL DEFAULT 0.2 CHECK (p_mastery BETWEEN 0 AND 1),
   evidence_count    INT NOT NULL DEFAULT 0,
@@ -80,7 +80,7 @@ CREATE TABLE mastery_state (
 
 CREATE TABLE mastery_history (
   id         SERIAL PRIMARY KEY,
-  user_id    INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  user_id    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   concept_id INT NOT NULL REFERENCES concept(id) ON DELETE CASCADE,
   p_mastery  NUMERIC(5,4) NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -96,7 +96,7 @@ CREATE TABLE learning_resource (
 
 CREATE TABLE recommendation_feedback (
   id         SERIAL PRIMARY KEY,
-  user_id    INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  user_id    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   concept_id INT NOT NULL REFERENCES concept(id) ON DELETE CASCADE,
   useful     BOOLEAN NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -109,3 +109,33 @@ CREATE INDEX idx_qc_concept            ON question_concept(concept_id);
 CREATE INDEX idx_attempt_user_time     ON attempt(user_id, created_at);
 CREATE INDEX idx_mastery_hist_user     ON mastery_history(user_id, concept_id, created_at);
 CREATE INDEX idx_resource_concept      ON learning_resource(concept_id);
+CREATE TABLE study_plan (
+  id            SERIAL PRIMARY KEY,
+  user_id       UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  course_id     INT NOT NULL REFERENCES course(id),
+  mode          VARCHAR(10) NOT NULL CHECK (mode IN ('exam','normal')),
+  exam_date     DATE,                       -- only for exam mode
+  minutes_per_day INT NOT NULL DEFAULT 120,
+  is_active     BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE plan_session (
+  id              SERIAL PRIMARY KEY,
+  plan_id         INT NOT NULL REFERENCES study_plan(id) ON DELETE CASCADE,
+  concept_id      INT REFERENCES concept(id),   -- NULL for a mock exam
+  session_date    DATE NOT NULL,
+  duration_min    INT NOT NULL,
+  technique       VARCHAR(40) NOT NULL,
+  reason          TEXT,
+  status          VARCHAR(10) NOT NULL DEFAULT 'planned'
+                  CHECK (status IN ('planned','done','skipped')),
+  google_event_id TEXT                          -- filled after calendar sync
+);
+CREATE TABLE teacher_invites (
+  id         SERIAL PRIMARY KEY,
+  code_hash  VARCHAR(64) NOT NULL UNIQUE,
+  email      VARCHAR(255) NOT NULL,
+  expires_at TIMESTAMPTZ NOT NULL,
+  used_at    TIMESTAMPTZ
+);

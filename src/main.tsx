@@ -123,7 +123,7 @@ function VerifyEmail() {
       .then(async (r) => ({ ok: r.ok, out: await r.json() }))
       .then(({ ok, out }) => {
         if (!ok) {
-          setMessage(typeof out.detail === "string" ? out.detail : "Verification failed.");
+          setError(typeof out.detail === "string" ? out.detail : "Verification failed.");
           return;
         }
         navigate("/login", { replace: true, state: { verified: true } });

@@ -4,8 +4,9 @@ import { FcGoogle } from "react-icons/fc";
 import { GoogleLogin } from "@react-oauth/google";
 
 type Mode = "signin" | "signup";
+type Role = "student" | "teacher";
 type Props = {
-  onSubmit?: (mode: Mode, data: Record<string, string>) => void;
+  onSubmit?: (mode: Mode, data: Record<string, string>) => void | Promise<void>;
   onSocial?: (provider: string) => void;
   onGoogle?: (credential: string) => void;
 };
@@ -19,9 +20,13 @@ const styles = `
 .oa-card h2{margin:0;font-family:"Great Vibes",cursive;font-weight:400;font-size:3.2rem;line-height:1.2;color:var(--ot)}
 .oa-card input{font:inherit;width:100%;box-sizing:border-box;padding:12px 14px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx)}
 .oa-btn{font:inherit;margin-top:20px;font-weight:700;padding:12px 46px;border-radius:30px;border:1px solid #fff;background:linear-gradient(135deg,#f97316,#ea580c 45%,#b83a08);color:#fff;cursor:pointer}
-.oa-social{display:flex;gap:10px;margin-top:20px;margin-bottom:20px}
+.oa-social{display:flex;gap:10px;margin:8px 0}
 .oa-social button{width:40px;height:40px;border-radius:50%;border:1px solid var(--bd);background:var(--card);color:var(--tx);font-weight:700;cursor:pointer;display:grid;place-items:center;padding:0}
 .oa-card a{color:var(--mu);font-size:.9rem;margin-top:20px}
+.oa-role{display:flex;gap:20px;align-items:center}
+.oa-role label{display:flex;gap:6px;align-items:center;cursor:pointer}
+.oa-card .oa-role input{width:auto;margin:0;accent-color:#ea580c}
+.oa-err{margin:0;color:var(--ot);font-size:.9rem;text-align:center}
 .oa-pass{position:relative;width:100%}
 .oa-card .oa-pass input{padding-right:48px}
 .oa-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:36px;height:36px;border:0;background:none;color:var(--mu);cursor:pointer}
@@ -41,26 +46,32 @@ const styles = `
 export default function AuthPage({ onSubmit, onSocial, onGoogle }: Props) {
   const [mode, setMode] = useState<Mode>("signin");
   const [show, setShow] = useState(false);
-  const [teacher, setTeacher] = useState(false);
+  const [role, setRole] = useState<Role>("student");
+  const [error, setError] = useState("");
   const up = mode === "signup";
   const flip = () => {
     setShow(false);
-    setTeacher(false);
+    setRole("student");
+    setError("");
     setMode(up ? "signin" : "signup");
   };
 
   const renderForm = (kind: Mode) => (
     <form
       className={kind === "signin" ? "oa-in" : "oa-up"}
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
-        onSubmit?.(
-          kind,
-          Object.fromEntries(new FormData(e.currentTarget)) as Record<
-            string,
-            string
-          >,
-        );
+        setError("");
+        const data = Object.fromEntries(
+          new FormData(e.currentTarget),
+        ) as Record<string, string>;
+        try {
+          await onSubmit?.(kind, data);
+        } catch (err) {
+          setError(
+            err instanceof Error ? err.message : "Something went wrong.",
+          );
+        }
       }}
     >
       <h2>{kind === "signin" ? "Sign in" : "Create account"}</h2>
@@ -69,17 +80,17 @@ export default function AuthPage({ onSubmit, onSocial, onGoogle }: Props) {
           { name: "Facebook", Icon: FaFacebook, color: "#1877f2" },
           { name: "Google", Icon: FcGoogle },
           { name: "LinkedIn", Icon: FaLinkedin, color: "#0a66c2" },
-        ].map(({ name, Icon, color }) => 
-        name === "Google" ? (
-        kind === mode ? (
-          <GoogleLogin
-            key={name}
-            type="icon"
-            shape="circle"
-             onSuccess={(r) => r.credential && onGoogle?.(r.credential)}
-            />
-          ) : (
-            <span key={name} style={{ width: 40, height: 40 }} />
+        ].map(({ name, Icon, color }) =>
+          name === "Google" ? (
+            kind === mode ? (
+              <GoogleLogin
+                key={name}
+                type="icon"
+                shape="circle"
+                onSuccess={(r) => r.credential && onGoogle?.(r.credential)}
+              />
+            ) : (
+              <span key={name} style={{ width: 40, height: 40 }} />
             )
           ) : (
             <button
@@ -88,19 +99,45 @@ export default function AuthPage({ onSubmit, onSocial, onGoogle }: Props) {
               aria-label={`Continue with ${name}`}
               onClick={() => onSocial?.(name)}
             >
-            <Icon size={20} color={color} />
-          </button>
-          ),  
+              <Icon size={20} color={color} />
+            </button>
+          ),
         )}
       </div>
       {kind === "signup" && (
-        <input
-          name="name"
-          required
-          placeholder="Name"
-          aria-label="Name"
-          autoComplete="name"
-        />
+        <>
+          <input
+            name="name"
+            required
+            placeholder="Name"
+            aria-label="Name"
+            autoComplete="name"
+          />
+          <div className="oa-role" role="radiogroup" aria-label="I am a">
+            <span>I am a</span>
+            {(["student", "teacher"] as const).map((r) => (
+              <label key={r}>
+                <input
+                  type="radio"
+                  name="role"
+                  value={r}
+                  checked={role === r}
+                  onChange={() => setRole(r)}
+                />
+                {r === "student" ? "Student" : "Teacher"}
+              </label>
+            ))}
+          </div>
+          {role === "teacher" && (
+            <input
+              name="teacherCode"
+              required
+              placeholder="Teacher code"
+              aria-label="Teacher code"
+              autoComplete="off"
+            />
+          )}
+        </>
       )}
       <input
         name="email"
@@ -129,27 +166,13 @@ export default function AuthPage({ onSubmit, onSocial, onGoogle }: Props) {
           {show ? <FaEyeSlash size={18} /> : <FaEye size={18} />}
         </button>
       </div>
-      {kind === "signup" && (
-        <label className="oa-teacher">
-          <input 
-          type="checkbox"
-          checked={teacher}
-          onChange={(e) => setTeacher(e.target.checked)}
-          />
-          I am a teacher
-        </label>
-      )}
-      {kind === "signup" && teacher && (
-        <input 
-        name="invite_code"
-        required
-        placeholder="Teacher code"
-        aria-label="Teacher code"
-        autoComplete="off"
-        />
-      )}
       {kind === "signin" && (
         <a href="/forgot_password">Forgot your password?</a>
+      )}
+      {error && kind === mode && (
+        <p className="oa-err" role="alert">
+          {error}
+        </p>
       )}
       <button className="oa-btn" type="submit">
         {kind === "signin" ? "Sign in" : "Sign up"}

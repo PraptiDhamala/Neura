@@ -28,6 +28,11 @@ from app.db.models import Concept
 def health_concepts(db: Session = Depends(get_db)):
     return [c.name for c in db.scalars(select(Concept).limit(5))]
 
+#routes for authentication
 from app.routers import auth
 app.include_router(auth.router)
-# allow_origins=["http://localhost:5173"]
+
+#routes for dashboard
+from app.routers import me
+app.include_router(me.router)
+

@@ -2,7 +2,7 @@
 # URLs for a logged in student. It contains calls to services
 
 from fastapi import APIRouter, Depends
-from sqlAlchemy.orm import Session
+from sqlalchemy.orm import Session
 from app.core.deps import get_current_user
 from app.db.models import User
 from app.db.session import get_db
